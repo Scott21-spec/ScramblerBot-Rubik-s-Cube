@@ -20,8 +20,8 @@ def mapear_caras_capturadas(caras_colores, orden_captura=['U', 'B', 'D', 'F', 'R
         'B': 'normal',
         'D': 'inversa',
         'F': 'inversa',
-        'R': 'inversa',
-        'L': 'normal'
+        'R': 'normal',
+        'L': 'inversa'
     }
 
     for i, cara in enumerate(caras_colores):
@@ -157,3 +157,20 @@ def actualizar_estado(estado_actual, movimiento):
         _aplicar_giro_horario(estado_actual, cara)
 
     return estado_actual
+
+def invertir_movimiento(movimiento):
+    """Devuelve el movimiento WCA inverso."""
+    movimiento = (movimiento or "").strip()
+    if not movimiento:
+        return ""
+    if movimiento.endswith("2"):
+        return movimiento
+    if movimiento.endswith("'"):
+        return movimiento[:-1]
+    return movimiento + "'"
+
+
+def invertir_secuencia(secuencia):
+    """Invierte una secuencia WCA completa para regresar exactamente al estado inicial."""
+    movimientos = [m for m in (secuencia or "").split() if m]
+    return " ".join(invertir_movimiento(m) for m in reversed(movimientos))

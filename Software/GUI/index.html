@@ -22,6 +22,9 @@
             <button class="nav-btn" id="btn-ajustes" onclick="setMode('ajustes')">
                 <span class="dot yellow-dot"></span> AJUSTES
             </button>
+            <button class="nav-btn" id="btn-camara" onclick="setMode('camara')">
+                <span class="dot blue-dot"></span> CÁMARA
+            </button>
         </nav>
     </aside>
 
@@ -71,9 +74,9 @@
                             </div>
                         </div>
                         <div class="action-buttons">
-                            <button class="action-btn btn-green" onclick="startProcess('resolver')">▶ INICIAR</button>
+                            <button id="btn-main-resolver" class="action-btn btn-green" onclick="handleResolverMainAction()">▶ INICIAR</button>
                             <button class="action-btn btn-red" onclick="stopProcess()">|| DETENER</button>
-                            <button class="action-btn btn-cyan" onclick="viewProcess('resolver')">📄 VER</button>
+                            <button id="btn-ver-resolver" class="action-btn btn-cyan" onclick="viewProcess('resolver')">📄 VER</button>
                         </div>
                     </div>
                 </div>
@@ -108,9 +111,9 @@
                             </div>
                         </div>
                         <div class="action-buttons">
-                            <button class="action-btn btn-green" onclick="startProcess('mezclar')">▶ INICIAR</button>
+                            <button id="btn-main-mezclar" class="action-btn btn-green" onclick="handleMezclarMainAction()">▶ INICIAR</button>
                             <button class="action-btn btn-red" onclick="stopProcess()">|| DETENER</button>
-                            <button class="action-btn btn-cyan" onclick="viewProcess('mezclar')">📄 VER</button>
+                            <button id="btn-ver-mezclar" class="action-btn btn-cyan" onclick="viewProcess('mezclar')">📄 VER</button>
                         </div>
                     </div>
                 </div>
@@ -211,22 +214,22 @@
                             <h3>SERVO INFERIOR (Base)</h3>
                             <div class="servo-pos-row">
                                 <button class="servo-btn" onclick="testServo('Inferior', 'Derecha')">DERECHA</button>
-                                <input type="range" class="servo-slider" id="slider-inf-der" min="0" max="180" value="0" oninput="syncAngle('inf-der', this.value)">
-                                <input type="number" class="servo-input" id="input-inf-der" min="0" max="180" value="0" oninput="syncAngle('inf-der', this.value)">
+                                <input type="range" class="servo-slider" id="slider-inf-der" min="0" max="270" value="0" oninput="syncAngle270('inf-der', this.value)">
+                                <input type="number" class="servo-input" id="input-inf-der" min="0" max="270" value="0" oninput="syncAngle270('inf-der', this.value)">
                                 <span class="deg-symbol">°</span>
                             </div>
 
                             <div class="servo-pos-row">
                                 <button class="servo-btn" onclick="testServo('Inferior', 'Centro')">CENTRO</button>
-                                <input type="range" class="servo-slider" id="slider-inf-cen" min="0" max="180" value="90" oninput="syncAngle('inf-cen', this.value)">
-                                <input type="number" class="servo-input" id="input-inf-cen" min="0" max="180" value="90" oninput="syncAngle('inf-cen', this.value)">
+                                <input type="range" class="servo-slider" id="slider-inf-cen" min="0" max="270" value="130" oninput="syncAngle270('inf-cen', this.value)">
+                                <input type="number" class="servo-input" id="input-inf-cen" min="0" max="270" value="130" oninput="syncAngle270('inf-cen', this.value)">
                                 <span class="deg-symbol">°</span>
                             </div>
 
                             <div class="servo-pos-row">
                                 <button class="servo-btn" onclick="testServo('Inferior', 'Izquierda')">IZQUIERDA</button>
-                                <input type="range" class="servo-slider" id="slider-inf-izq" min="0" max="180" value="180" oninput="syncAngle('inf-izq', this.value)">
-                                <input type="number" class="servo-input" id="input-inf-izq" min="0" max="180" value="180" oninput="syncAngle('inf-izq', this.value)">
+                                <input type="range" class="servo-slider" id="slider-inf-izq" min="0" max="270" value="260" oninput="syncAngle270('inf-izq', this.value)">
+                                <input type="number" class="servo-input" id="input-inf-izq" min="0" max="270" value="260" oninput="syncAngle270('inf-izq', this.value)">
                                 <span class="deg-symbol">°</span>
                             </div>
                         </div>
@@ -254,6 +257,21 @@
                                 <span class="deg-symbol">°</span>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Modo: CÁMARA -->
+                <div id="view-camara" class="view">
+                    <div class="camera-preview-card">
+                        <div class="camera-preview-header">
+                            <span>CÁMARA OV5642</span>
+                            <button class="camera-test-btn" onclick="probarCamara()">PROBAR CÁMARA</button>
+                        </div>
+                        <div class="camera-preview-box">
+                            <img id="camera-preview-img" class="camera-preview-img hidden" alt="Captura OV5642">
+                            <span id="camera-preview-placeholder">Sin captura todavía</span>
+                        </div>
+                        <div id="camera-preview-status" class="camera-preview-status">Esperando prueba...</div>
                     </div>
                 </div>
             </section>

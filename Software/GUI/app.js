@@ -38,7 +38,18 @@ let isConnected = false;
 let isEnded = false;
 let isMoving = false;
 let isUnfolded = false;
+let isHistorialOpen = false;
+let isResumenOpen = false;
+let pendienteTipoConsulta = null; // 'historial' | 'resumen' | null
 let currentMode = 'resolver';
+
+// Estados de cubo guardados para los resúmenes
+let estadoInicialResolver = null;
+let estadoFinalMezclar = null;
+
+// Banderas para habilitar el botón VER resumen solo al finalizar cada proceso
+let resolverCompletado = false;
+let mezclarCompletado = false;
 
 // Estados de flujo compatibles con mainv2.py
 // RESOLVER: 'INICIAR' | 'ESCANEANDO' | 'RESOLVER' | 'EJECUTANDO'
@@ -108,6 +119,19 @@ function withCacheBuster(url) {
     return `${url}${sep}t=${Date.now()}`;
 }
 
+function clonarEstadoCubo(estado) {
+    if (!estado) return null;
+    try {
+        return JSON.parse(JSON.stringify(estado));
+    } catch (_) {
+        return null;
+    }
+}
+
+function hayModalAbierto() {
+    return isUnfolded || isHistorialOpen || isResumenOpen;
+}
+
 function estaEnProcesoActivo() {
     return (
         resolverStep === 'ESCANEANDO' ||
@@ -116,6 +140,47 @@ function estaEnProcesoActivo() {
         camaraStep !== 'INACTIVO' ||
         isMoving
     );
+}
+
+function escaparHTML(texto) {
+    return String(texto ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function formatearFechaHora(fechaRaw) {
+    if (!fechaRaw) return '-';
+    const str = String(fechaRaw).trim();
+    // Si viene en formato ISO: YYYY-MM-DDTHH:MM:SS o YYYY-MM-DD HH:MM:SS
+    const matchISO = str.match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}:\d{2}(?::\d{2})?)/);
+    if (matchISO) {
+        return `${matchISO[3]}/${matchISO[2]}/${matchISO[1]} ${matchISO[4]}`;
+    }
+    return str;
+}
+
+function parsearSegundos(val) {
+    if (val === null || val === undefined || val === '') return null;
+    const num = Number(val);
+    return Number.isFinite(num) ? num : null;
+}
+
+function formatearSegundos(num) {
+    if (num === null || num === undefined || !Number.isFinite(num)) return '-';
+    return `${num.toFixed(2)} s`;
+}
+
+function calcularTiempoTotal(t1, t2) {
+    if (t1 === null && t2 === null) return null;
+    return (t1 ?? 0) + (t2 ?? 0);
+}
+
+function contarMovimientos(secuencia) {
+    const limpia = String(secuencia || '').trim();
+    if (!limpia) return 0;
+    return limpia.split(/\s+/).length;
 }
 
 // ---------------- COMUNICACIÓN WEBSOCKET ----------------
@@ -149,8 +214,13 @@ function conectarServidor() {
                 break;
 
             case "estado_resolver_actualizado":
-                if (respuesta.estado && currentMode === 'resolver') {
-                    renderizarEstadoCubo(respuesta.estado);
+                if (respuesta.estado) {
+                    if (resolverStep !== 'EJECUTANDO') {
+                        estadoInicialResolver = clonarEstadoCubo(respuesta.estado);
+                    }
+                    if (currentMode === 'resolver') {
+                        renderizarEstadoCubo(respuesta.estado);
+                    }
                 }
                 break;
 
@@ -186,6 +256,7 @@ function conectarServidor() {
             case "resolver_fin":
                 resolverStep = 'INICIAR';
                 isMoving = false;
+                resolverCompletado = true;
                 updateResolverUI();
                 break;
 
@@ -193,6 +264,8 @@ function conectarServidor() {
             case "secuencia_leida":
             case "preparar_mezcla":
                 if (respuesta.tipo === "secuencia_leida") {
+                    mezclarCompletado = false;
+                    updateMezclarUI();
                     currentMezcla = (respuesta.datos || "").trim();
                     const movesList = document.getElementById('moves-list-mezclar');
                     const movesText = document.getElementById('moves-text-mezclar');
@@ -211,7 +284,10 @@ function conectarServidor() {
                 if (controls) controls.classList.add('hidden');
                 if (viewer) viewer.classList.remove('hidden');
 
-                if (respuesta.estado) renderizarEstadoCubo(respuesta.estado);
+                if (respuesta.estado) {
+                    estadoFinalMezclar = clonarEstadoCubo(respuesta.estado);
+                    renderizarEstadoCubo(respuesta.estado);
+                }
                 break;
 
             case "tiempo_mezclar": {
@@ -221,7 +297,16 @@ function conectarServidor() {
             }
 
             // ---------------- CUBO 3D Y PROGRESO ----------------
-            case "actualizar_estado_cubo":
+            case "actualizar_estado_cubo": {
+                const modoCubo = respuesta.modo || currentMode;
+                if (respuesta.estado) {
+                    if (modoCubo === 'resolver' && (resolverStep !== 'EJECUTANDO' || respuesta.progreso === 0)) {
+                        estadoInicialResolver = clonarEstadoCubo(respuesta.estado);
+                    } else if (modoCubo === 'mezclar') {
+                        estadoFinalMezclar = clonarEstadoCubo(respuesta.estado);
+                    }
+                }
+
                 if (respuesta.animar && respuesta.movimiento) {
                     animarMovimientoYCubo(respuesta.movimiento, respuesta.estado);
                 } else {
@@ -238,16 +323,19 @@ function conectarServidor() {
                     }
                 }
                 break;
+            }
 
             case "proceso_completado":
                 isEnded = true;
                 if (mezclarStep === 'EJECUTANDO') {
                     mezclarStep = 'INICIAR';
                     isMoving = false;
+                    mezclarCompletado = true;
                     updateMezclarUI();
                 } else if (resolverStep === 'EJECUTANDO') {
                     resolverStep = 'INICIAR';
                     isMoving = false;
+                    resolverCompletado = true;
                     updateResolverUI();
                 } else if (camaraStep === 'ESCANEANDO') {
                     camaraStep = 'INACTIVO';
@@ -257,13 +345,19 @@ function conectarServidor() {
                 break;
 
             // ---------------- HISTORIAL Y RESÚMENES ----------------
-            case "historial_resolver":
-                mostrarHistorial('resolver', respuesta.filas || [], false, '');
+            case "historial_resolver": {
+                const esResumen = Boolean(respuesta.resumen) || pendienteTipoConsulta === 'resumen';
+                pendienteTipoConsulta = null;
+                mostrarHistorial('resolver', respuesta.filas || [], esResumen, respuesta.error || '');
                 break;
+            }
 
-            case "historial_mezclar":
-                mostrarHistorial('mezclar', respuesta.filas || [], Boolean(respuesta.resumen), respuesta.error || '');
+            case "historial_mezclar": {
+                const esResumen = Boolean(respuesta.resumen) || pendienteTipoConsulta === 'resumen';
+                pendienteTipoConsulta = null;
+                mostrarHistorial('mezclar', respuesta.filas || [], esResumen, respuesta.error || '');
                 break;
+            }
 
             // ---------------- MODO CÁMARA / VISIÓN ----------------
             case "imagen_capturada": {
@@ -452,6 +546,25 @@ function renderizarEstadoCubo(estado) {
     }
 }
 
+function renderizarCubo2DResumen(estado) {
+    const contenedor = document.getElementById('resumen-unfolded-cube');
+    if (!contenedor) return;
+
+    contenedor.querySelectorAll('.sticker').forEach(el => {
+        el.style.backgroundColor = '#000';
+    });
+
+    const estadoRender = estado || ESTADO_RESUELTO;
+    for (const [cara, stickers] of Object.entries(estadoRender)) {
+        if (!Array.isArray(stickers)) continue;
+        stickers.forEach((colorNombre, idx) => {
+            const colorHex = obtenerColorHex(colorNombre);
+            const stickerEl = contenedor.querySelector(`[data-face="${cara}"] [data-idx="${idx}"]`);
+            if (stickerEl) stickerEl.style.backgroundColor = colorHex;
+        });
+    }
+}
+
 function animarMovimientoYCubo(movimiento, nuevoEstado) {
     const cara = movimiento[0].toUpperCase();
     const mod = movimiento.slice(1) || "";
@@ -496,9 +609,9 @@ function animarMovimientoYCubo(movimiento, nuevoEstado) {
 // ---------------- NAVEGACIÓN Y CONTROLES DOM ----------------
 function setMode(modeId) {
     if (!modes[modeId]) return;
-    if (isUnfolded || estaEnProcesoActivo()) return;
+    if (hayModalAbierto() || estaEnProcesoActivo()) return;
 
-    // Si el usuario sale de Resolver durante la pausa de revisión, cancelamos la espera en mainv2.py
+    // Si el usuario sale de Resolver durante la pausa de revisión, cancelamos la espera en main.py
     const estabaEnRevision = (resolverStep === 'RESOLVER');
     if (estabaEnRevision && isConnected && ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ comando: "detener_proceso" }));
@@ -511,6 +624,8 @@ function setMode(modeId) {
 
     isEnded = false;
     currentMezcla = "";
+    resolverCompletado = false;
+    mezclarCompletado = false;
 
     document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
     const activeBtn = document.getElementById(`btn-${modeId}`);
@@ -543,6 +658,25 @@ function setMode(modeId) {
     }
 
     if (modeId === 'mezclar') {
+        // Limpiar la secuencia anterior de MEZCLAR (solo si no hay un proceso corriendo)
+        if (!isMoving) { // usá tu variable/bandera de proceso activo si tenés una
+            const listaMezclar = document.getElementById("moves-list-mezclar");
+            if (listaMezclar) listaMezclar.textContent = "";
+
+            // Resetear también el contador (0 / 0) y la barra de progreso
+            // (ajustá estos IDs a los que tengas dentro de .progress-container)
+            const pasoActual = document.getElementById("progress-text-mezclar");
+            const pasoTotal  = document.getElementById("moves-text-mezclar");
+            const barra      = document.getElementById("progress-fill-mezclar");
+
+            if (pasoActual) pasoActual.textContent = "0";
+            if (pasoTotal)  pasoTotal.textContent  = "/ 0";
+            if (barra)      barra.style.width      = "0%";
+
+            // Vaciar también la variable JS donde guardás la secuencia cargada/generada
+            // (reemplazá "secuenciaActual" por el nombre real de tu variable)
+            secuenciaActual = "";
+        }
         const controls = document.getElementById('scramble-controls');
         const viewer = document.getElementById('cube-viewer-mezclar');
         if (controls) controls.classList.remove('hidden');
@@ -564,6 +698,7 @@ function logTerminal(message) {
 
 // Interacción 3D Global con Mouse
 document.addEventListener('mousedown', (e) => {
+    if (hayModalAbierto()) return;
     if (e.target.closest('.scene')) {
         isDragging = true;
         previousMousePosition = { x: e.clientX, y: e.clientY };
@@ -571,7 +706,7 @@ document.addEventListener('mousedown', (e) => {
 });
 
 document.addEventListener('mousemove', (e) => {
-    if (isDragging) {
+    if (isDragging && !hayModalAbierto()) {
         const deltaMove = {
             x: e.clientX - previousMousePosition.x,
             y: e.clientY - previousMousePosition.y
@@ -590,6 +725,7 @@ document.addEventListener('mouseleave', () => { isDragging = false; });
 
 // ---------------- ACCIONES GENERALES ----------------
 function startProcess(mode) {
+    if (hayModalAbierto()) return;
     if (mode === 'resolver') return handleResolverMainAction();
     if (mode === 'mezclar') return handleMezclarMainAction();
     if (mode === 'ajustes') return capturarCubo();
@@ -597,8 +733,11 @@ function startProcess(mode) {
 }
 
 function stopProcess() {
+    if (hayModalAbierto()) return;
     if (!isConnected) return logTerminal("Error: Sin conexión al servidor.");
     ws.send(JSON.stringify({ comando: "detener_proceso" }));
+    resolverCompletado = false;
+    mezclarCompletado = false;
     resetResolverState();
     resetMezclarState();
     resetCamaraState();
@@ -606,16 +745,28 @@ function stopProcess() {
 }
 
 function viewProcess(mode) {
+    if (hayModalAbierto()) return;
     if (!isConnected) return logTerminal("Error: Sin conexión al servidor.");
     if (estaEnProcesoActivo()) return;
+
+    if (mode === 'resolver' && !resolverCompletado) {
+        return logTerminal("Aviso: Debes completar una resolución antes de ver el resumen.");
+    }
+    if (mode === 'mezclar' && !mezclarCompletado) {
+        return logTerminal("Aviso: Debes realizar una mezcla antes de ver el resumen.");
+    }
+
+    pendienteTipoConsulta = 'resumen';
     ws.send(JSON.stringify({
         comando: mode === 'resolver' ? "recibir_resumen_resolver" : "recibir_resumen_mezclar"
     }));
 }
 
 function verHistorial() {
+    if (hayModalAbierto()) return;
     if (!isConnected) return logTerminal("Error: Sin conexión al servidor.");
     if (estaEnProcesoActivo()) return;
+    pendienteTipoConsulta = 'historial';
     if (currentMode === 'resolver') {
         ws.send(JSON.stringify({ comando: "ver_historial_resolver" }));
     } else if (currentMode === 'mezclar') {
@@ -623,40 +774,194 @@ function verHistorial() {
     }
 }
 
+// ---------------- VENTANAS MODALES: HISTORIAL Y RESUMEN ----------------
 function mostrarHistorial(modo, filas, esResumen, error) {
     if (error) {
         logTerminal(error);
         return;
     }
 
-    if (!filas.length) {
-        logTerminal(`No hay registros en el historial de ${modo}.`);
-        return;
-    }
-
-    const ultima = filas[0];
-    if (modo === 'resolver') {
-        const prefijo = esResumen ? 'Resumen resolución' : `Historial (${filas.length} reg.) - Última`;
-        logTerminal(`${prefijo} (${ultima.fecha || '-'}): escaneo ${ultima.tiempo_escaneo_s || '-'}s, ejecución ${ultima.tiempo_resolucion_s || '-'}s | ${ultima.movimientos || ''}`);
+    if (esResumen) {
+        abrirResumenModal(modo, filas);
     } else {
-        const prefijo = esResumen ? 'Resumen mezcla' : `Historial (${filas.length} reg.) - Última`;
-        logTerminal(`${prefijo} (${ultima.fecha || '-'}): ${ultima.tiempo_mezcla_s || '-'}s | ${ultima.movimientos || ''}`);
+        abrirHistorialModal(modo, filas);
     }
 }
 
+function abrirHistorialModal(modo, filas) {
+    const modal = document.getElementById('historial-modal');
+    const titleEl = document.getElementById('historial-modal-title');
+    const countEl = document.getElementById('historial-modal-count');
+    const theadEl = document.getElementById('historial-table-head');
+    const tbodyEl = document.getElementById('historial-table-body');
+    if (!modal || !theadEl || !tbodyEl) return;
+
+    const esResolver = (modo === 'resolver');
+    if (titleEl) {
+        titleEl.innerText = esResolver ? 'HISTORIAL - RESOLVER' : 'HISTORIAL - MEZCLAR';
+    }
+    if (countEl) {
+        countEl.innerText = `${filas.length} ${filas.length === 1 ? 'registro' : 'registros'}`;
+    }
+
+    // Encabezados de las 5 columnas según el modo
+    if (esResolver) {
+        theadEl.innerHTML = `
+            <tr>
+                <th class="col-fecha">Fecha y Hora</th>
+                <th class="col-movs">Movimientos</th>
+                <th class="col-tiempo">T. Escaneo</th>
+                <th class="col-tiempo">T. Ejecución</th>
+                <th class="col-tiempo">T. Total</th>
+            </tr>
+        `;
+    } else {
+        theadEl.innerHTML = `
+            <tr>
+                <th class="col-fecha">Fecha y Hora</th>
+                <th class="col-movs">Secuencia</th>
+                <th class="col-tiempo">T. Mezcla</th>
+                <th class="col-tiempo">T. Escaneo</th>
+                <th class="col-tiempo">T. Total</th>
+            </tr>
+        `;
+    }
+
+    if (!filas.length) {
+        tbodyEl.innerHTML = `
+            <tr>
+                <td colspan="5" class="historial-empty-cell">
+                    No hay registros guardados en el historial de ${modo}.
+                </td>
+            </tr>
+        `;
+    } else {
+        tbodyEl.innerHTML = filas.map(fila => {
+            const fechaFmt = escaparHTML(formatearFechaHora(fila.fecha));
+            const movsFmt = escaparHTML(fila.movimientos || '-');
+
+            if (esResolver) {
+                const tEsc = parsearSegundos(fila.tiempo_escaneo_s);
+                const tEje = parsearSegundos(fila.tiempo_resolucion_s);
+                const tTot = calcularTiempoTotal(tEsc, tEje);
+
+                return `
+                    <tr>
+                        <td class="col-fecha">${fechaFmt}</td>
+                        <td class="col-movs"><div class="moves-scroll-cell">${movsFmt}</div></td>
+                        <td class="col-tiempo">${formatearSegundos(tEsc)}</td>
+                        <td class="col-tiempo">${formatearSegundos(tEje)}</td>
+                        <td class="col-tiempo col-total">${formatearSegundos(tTot)}</td>
+                    </tr>
+                `;
+            } else {
+                const tMez = parsearSegundos(fila.tiempo_mezcla_s);
+                const tEsc = parsearSegundos(fila.tiempo_escaneo_s);
+                const tTot = calcularTiempoTotal(tMez, tEsc);
+
+                return `
+                    <tr>
+                        <td class="col-fecha">${fechaFmt}</td>
+                        <td class="col-movs"><div class="moves-scroll-cell">${movsFmt}</div></td>
+                        <td class="col-tiempo">${formatearSegundos(tMez)}</td>
+                        <td class="col-tiempo">${formatearSegundos(tEsc)}</td>
+                        <td class="col-tiempo col-total">${formatearSegundos(tTot)}</td>
+                    </tr>
+                `;
+            }
+        }).join('');
+    }
+
+    modal.classList.remove('hidden');
+    isHistorialOpen = true;
+}
+
+function cerrarHistorialModal() {
+    const modal = document.getElementById('historial-modal');
+    if (modal) modal.classList.add('hidden');
+    isHistorialOpen = false;
+}
+
+function abrirResumenModal(modo, filas) {
+    if (!filas || !filas.length) {
+        logTerminal(`No hay registros en el historial de ${modo} para mostrar resumen.`);
+        return;
+    }
+
+    const modal = document.getElementById('resumen-modal');
+    const titleEl = document.getElementById('resumen-modal-title');
+    const fechaEl = document.getElementById('resumen-modal-fecha');
+    const cubeLabelEl = document.getElementById('resumen-cube-label');
+    const escaneoEl = document.getElementById('resumen-t-escaneo');
+    const ejecucionEl = document.getElementById('resumen-t-ejecucion');
+    const totalEl = document.getElementById('resumen-t-total');
+    const cantMovsEl = document.getElementById('resumen-cant-movs');
+    if (!modal) return;
+
+    // Última línea del CSV (el backend devuelve las filas más recientes primero)
+    const ultima = filas[0];
+    const esResolver = (modo === 'resolver');
+
+    if (titleEl) {
+        titleEl.innerText = esResolver ? 'RESUMEN - RESOLVER' : 'RESUMEN - MEZCLAR';
+    }
+    if (fechaEl) {
+        fechaEl.innerText = ultima.fecha ? formatearFechaHora(ultima.fecha) : '';
+    }
+
+    if (esResolver) {
+        const tEsc = parsearSegundos(ultima.tiempo_escaneo_s);
+        const tEje = parsearSegundos(ultima.tiempo_resolucion_s);
+        const tTot = calcularTiempoTotal(tEsc, tEje);
+
+        if (cubeLabelEl) cubeLabelEl.innerText = 'ESTADO INICIAL ESCANEADO';
+        if (escaneoEl) escaneoEl.innerText = formatearSegundos(tEsc);
+        if (ejecucionEl) ejecucionEl.innerText = formatearSegundos(tEje);
+        if (totalEl) totalEl.innerText = formatearSegundos(tTot);
+        if (cantMovsEl) cantMovsEl.innerText = String(contarMovimientos(ultima.movimientos));
+
+        renderizarCubo2DResumen(ultima.estado_inicial || estadoInicialResolver || ESTADO_RESUELTO);
+    } else {
+        const tEsc = parsearSegundos(ultima.tiempo_escaneo_s);
+        const tEje = parsearSegundos(ultima.tiempo_mezcla_s);
+        const tTot = calcularTiempoTotal(tEsc, tEje);
+
+        if (cubeLabelEl) cubeLabelEl.innerText = 'ESTADO FINAL MEZCLADO';
+        if (escaneoEl) escaneoEl.innerText = formatearSegundos(tEsc);
+        if (ejecucionEl) ejecucionEl.innerText = formatearSegundos(tEje);
+        if (totalEl) totalEl.innerText = formatearSegundos(tTot);
+        if (cantMovsEl) cantMovsEl.innerText = String(contarMovimientos(ultima.movimientos));
+
+        renderizarCubo2DResumen(ultima.estado_final || estadoFinalMezclar || ESTADO_RESUELTO);
+    }
+
+    modal.classList.remove('hidden');
+    isResumenOpen = true;
+}
+
+function cerrarResumenModal() {
+    const modal = document.getElementById('resumen-modal');
+    if (modal) modal.classList.add('hidden');
+    isResumenOpen = false;
+}
+
 function downloadWCA() {
+    if (hayModalAbierto()) return;
     if (isConnected) ws.send(JSON.stringify({ comando: "abrir_explorador" }));
 }
 
 function generateWCA() {
+    if (hayModalAbierto()) return;
     if (isConnected) ws.send(JSON.stringify({ comando: "generar_movimientos" }));
 }
 
 // ---------------- MODO RESOLVER ----------------
 function handleResolverMainAction() {
+    if (hayModalAbierto()) return;
     if (!isConnected) return logTerminal("Error: Sin conexión al servidor.");
 
     if (resolverStep === 'INICIAR') {
+        resolverCompletado = false;
         resolverStep = 'ESCANEANDO';
         isMoving = true;
         updateResolverUI();
@@ -713,10 +1018,12 @@ function resetResolverState() {
 
 // ---------------- MODO MEZCLAR ----------------
 function handleMezclarMainAction() {
+    if (hayModalAbierto()) return;
     if (!isConnected) return logTerminal("Error: Sin conexión al servidor.");
     if (!currentMezcla) return logTerminal("Error: Genera o sube una secuencia primero.");
 
     if (mezclarStep === 'INICIAR') {
+        mezclarCompletado = false;
         mezclarStep = 'EJECUTANDO';
         isMoving = true;
         updateMezclarUI();
@@ -747,6 +1054,7 @@ function resetMezclarState() {
 
 // ---------------- MODO CÁMARA Y ESCANEO ----------------
 function probarCamara() {
+    if (hayModalAbierto()) return;
     if (!isConnected) return logTerminal("Error: Sin conexión al servidor.");
     if (estaEnProcesoActivo()) return;
 
@@ -758,6 +1066,7 @@ function probarCamara() {
 }
 
 function capturarCubo() {
+    if (hayModalAbierto()) return;
     if (!isConnected) return logTerminal("Error: Sin conexión al servidor.");
     if (estaEnProcesoActivo()) return;
 
@@ -820,6 +1129,7 @@ function actualizarDOMServo(id, value) {
 }
 
 function syncAngle270(id, value) {
+    if (hayModalAbierto()) return;
     const cleanValue = Math.max(0, Math.min(270, Number(value)));
     actualizarDOMServo(id, cleanValue);
 
@@ -833,6 +1143,7 @@ function syncAngle270(id, value) {
 }
 
 function syncAngle(id, value) {
+    if (hayModalAbierto()) return;
     const cleanValue = Math.max(0, Math.min(180, Number(value)));
     actualizarDOMServo(id, cleanValue);
 
@@ -846,6 +1157,7 @@ function syncAngle(id, value) {
 }
 
 function testServo(servoName, positionName) {
+    if (hayModalAbierto()) return;
     if (!isConnected) return logTerminal("Error: Sin conexión al servidor.");
     if (estaEnProcesoActivo()) return;
 
@@ -870,6 +1182,7 @@ function testServo(servoName, positionName) {
 }
 
 function toggleDropdownAjustes(event) {
+    if (hayModalAbierto()) return;
     event.stopPropagation();
     const menu = document.getElementById('dropdown-menu-ajustes');
     if (menu) menu.classList.toggle('hidden');
@@ -884,6 +1197,7 @@ document.addEventListener('click', (e) => {
 });
 
 function selectMove(mov) {
+    if (hayModalAbierto()) return;
     movimientoAjustesSeleccionado = mov;
     const label = document.getElementById('selected-move-text');
     if (label) label.innerText = `Movimiento: ${mov}`;
@@ -892,6 +1206,7 @@ function selectMove(mov) {
 }
 
 function ejecutarMovimientoAjustes() {
+    if (hayModalAbierto()) return;
     if (!isConnected) return logTerminal("Error: Sin conexión con el servidor.");
     if (estaEnProcesoActivo()) return;
     if (!movimientoAjustesSeleccionado) {
@@ -907,6 +1222,7 @@ function ejecutarMovimientoAjustes() {
 
 // ---------------- MODAL 2D ----------------
 function toggleUnfold() {
+    if (isHistorialOpen || isResumenOpen) return;
     const modal = document.getElementById('unfold-modal');
     if (!modal) return;
     modal.classList.toggle('hidden');
@@ -929,17 +1245,20 @@ function actualizarCandados() {
     const btnMainResolver = document.getElementById('btn-main-resolver');
     const btnVerResolver = document.getElementById('btn-ver-resolver');
     if (btnMainResolver) btnMainResolver.classList.toggle('disabled-btn', bloquearResolver);
-    if (btnVerResolver) btnVerResolver.classList.toggle('disabled-btn', enProceso);
+    if (btnVerResolver) {
+        btnVerResolver.classList.toggle('disabled-btn', enProceso);
+        btnVerResolver.classList.toggle('summary-pending', !enProceso && !resolverCompletado);
+    }
 
     // 3. Mezclar
     const bloquearMezclar = (mezclarStep === 'EJECUTANDO');
     const btnMainMezclar = document.getElementById('btn-main-mezclar');
     const btnVerMezclar = document.getElementById('btn-ver-mezclar');
     if (btnMainMezclar) btnMainMezclar.classList.toggle('disabled-btn', bloquearMezclar);
-    if (btnVerMezclar) btnVerMezclar.classList.toggle('disabled-btn', enProceso);
-    document.querySelectorAll('#scramble-controls .big-btn').forEach(btn => {
-        btn.classList.toggle('disabled-btn', bloquearMezclar);
-    });
+    if (btnVerMezclar) {
+        btnVerMezclar.classList.toggle('disabled-btn', enProceso);
+        btnVerMezclar.classList.toggle('summary-pending', !enProceso && !mezclarCompletado);
+    }
 
     // 4. Ajustes
     const btnScanAjustes = document.querySelector('#view-ajustes .start-circular-btn');

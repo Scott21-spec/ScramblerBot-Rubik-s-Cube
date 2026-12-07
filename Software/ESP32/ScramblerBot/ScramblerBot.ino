@@ -171,14 +171,11 @@ int SUP_ABAJO  = 88;
 int SUP_ARRIBA = 52;
 int SUP_VOLTEO = 0;
 
-// =========================================================================
-// [CAMBIO 1] TIEMPOS DIFERENCIADOS POR ÁNGULO REAL DE CADA SERVO
-// =========================================================================
+// Tiempos diferenciados por ángulo real de cada servo
 const int T_SUP_CLAMP = 500; // Subir/bajar brazo (SUP_ARRIBA <-> SUP_ABAJO)
 const int T_VOLTEO    = 550; // Empuje de volteo vertical (SUP_VOLTEO)
 const int T_INF_90    = 550; // Giro inferior de 90° del cubo (130° de servo)
 const int T_INF_180   = 950; // Barrido doble de 180° del cubo (260° de servo)
-// =========================================================================
 
 int posicionInferior = INF_CENTRO;
 int posicionSuperior = SUP_ARRIBA;
@@ -230,10 +227,6 @@ bool esperarMQTT(int ms) {
   return true;      // Timeout
 }
 
-// =========================================================================
-// [CAMBIO 2] ELIMINACIÓN DE ESPERAS "FANTASMA" + TIEMPOS DIFERENCIADOS
-// Si el servo ya está en la posición destino, retorna inmediatamente (0 ms).
-// =========================================================================
 void superiorAbajo() {
   if (procesoCancelado) return;
   if (posicionSuperior == SUP_ABAJO) return; // Ya está abajo: 0 ms
@@ -286,7 +279,6 @@ void volteoVertical() {
   superiorArriba();
   actualizarVolteoVertical();
 }
-// =========================================================================
 
 // IMPORTANTE PARA EL SERVO POSICIONAL 270° ACTUAL:
 // Por la orientación mecánica del servo, mover la base hacia INF_IZQUIERDA=260°
@@ -325,15 +317,6 @@ void normalizarInferiorLibre() {
   }
 }
 
-// =========================================================================
-// [CAMBIO 3] CENTRADO PEREZOSO (LAZY CENTERING) Y BARRIDO DOBLE DE 180°
-// - Si la cara objetivo ya está en 'D', NO se centra la base innecesariamente.
-// - En giros simples (90°), la base queda donde terminó para aprovecharse en el
-//   siguiente giro; solo se recentra libremente si no queda recorrido.
-// - En giros dobles (180°), se barre de extremo a extremo (0° <-> 260°) de
-//   una sola vez sin soltar ni recentrar a mitad de camino.
-// - La lógica de volteos encadenados (F, U, B, R, L) se mantiene intacta.
-// =========================================================================
 bool orientarCaraAbajo(char objetivo) {
   // Si la cara objetivo ya está en D, no recentramos la base (Lazy Centering)
   if (posicionFisicaDeCara(objetivo) == 'D') return true;
@@ -359,6 +342,60 @@ bool orientarCaraAbajo(char objetivo) {
 
   return posicionFisicaDeCara(objetivo) == 'D' && posicionInferior == INF_CENTRO;
 }
+
+// =========================================================================
+// ORIENTAR EL CUBO PARA ESCANEO (BLANCO ARRIBA 'U' Y VERDE AL FRENTE 'F')
+// =========================================================================
+bool orientarBlancoArribaVerdeFrente() {
+  if (procesoCancelado) return false;
+
+  // Paso 1: Llevar el amarillo ('D') a la base -> blanco ('U') queda arriba,
+  // y asegurar la base centrada en INF_CENTRO (130°).
+  if (!orientarCaraAbajo('D')) return false;
+  normalizarInferiorLibre();
+
+  if (procesoCancelado) return false;
+
+  // Paso 2: Con el blanco ('U') ya arriba y la base en INF_CENTRO,
+  // rotar horizontalmente hasta dejar el verde ('F') al frente ('F').
+  char posF = posicionFisicaDeCara('F');
+
+  if (posF == 'R') {
+    volteoVertical();
+    volteoVertical();
+    volteoVertical();
+    if (!yawIzquierdaDesdeCentro()) return false;
+    volteoVertical();
+    normalizarInferiorLibre();
+    volteoVertical();
+  }
+  else if (posF == 'L') {
+    volteoVertical();
+    volteoVertical();
+    volteoVertical();
+    if (!yawDerechaDesdeCentro()) return false;
+    volteoVertical();
+    normalizarInferiorLibre();
+    volteoVertical();
+  }
+  else if (posF == 'B') {
+    volteoVertical();
+    volteoVertical();
+    if (!yawDerechaDesdeCentro()) return false;
+    volteoVertical();
+    volteoVertical();
+    normalizarInferiorLibre();
+  }
+  else if (posF != 'F') {
+    return false;
+  }
+
+  return !procesoCancelado
+      && caraU == 'U'
+      && caraF == 'F'
+      && posicionInferior == INF_CENTRO;
+}
+// =========================================================================
 
 void girarCaraAbajo90(int sentido) {
   if (procesoCancelado) return;
@@ -427,7 +464,6 @@ bool ejecutarCara(char objetivo, int cantidad) {
 
   return true;
 }
-// =========================================================================
 
 bool ejecutarMovimientoWCA(String mov) {
   mov.trim();
@@ -713,12 +749,8 @@ void callbackMQTT(char* topic, byte* payload, unsigned int length) {
   // DETENER PROCESO (PARADA DE EMERGENCIA)
   if (accion == "detener") {
     procesoCancelado = true; // Activa corte inmediato en los bucles de movimiento
-    // =====================================================================
-    // [CAMBIO 4] LIBERACIÓN INCONDICIONAL DEL BRAZO EN PARADA DE EMERGENCIA
-    // =====================================================================
     servoSuperior.write(SUP_ARRIBA);
     posicionSuperior = SUP_ARRIBA;
-    // =====================================================================
     Pantalla::mostrar(doc["error_lcd"] | "Proceso detenido", "", true);
     
     StaticJsonDocument<128> res;
@@ -763,16 +795,12 @@ void callbackMQTT(char* topic, byte* payload, unsigned int length) {
     else if (clave == "inf-izq") { INF_IZQUIERDA = constrain(angulo, 0, 270); inferiorIzquierda(); }
     else if (clave == "sup-aba") { SUP_ABAJO = angulo; superiorAbajo(); }
     else if (clave == "sup-arr") { SUP_ARRIBA = angulo; superiorArriba(); }
-    // =====================================================================
-    // [CAMBIO 5] ACTUALIZAR posicionSuperior AL PROBAR VOLTEO EN AJUSTES
-    // =====================================================================
     else if (clave == "sup-vol") {
       SUP_VOLTEO = angulo;
       superiorArriba();
       servoSuperior.write(SUP_VOLTEO);
       posicionSuperior = SUP_VOLTEO;
     }
-    // =====================================================================
   }
 
   // EJECUTAR MOVIMIENTO DE CUBO 
@@ -796,6 +824,18 @@ void callbackMQTT(char* topic, byte* payload, unsigned int length) {
       serializeJson(res, output);
       mqttClient.publish(topicoEstado.c_str(), output.c_str());
     }
+  }
+
+  // COMANDO MQTT PARA ORIENTAR BLANCO ARRIBA Y VERDE FRENTE
+  else if (accion == "orientar_inicial") {
+    Pantalla::mostrar("Orientando", "cubo...");
+    bool ok = orientarBlancoArribaVerdeFrente();
+
+    StaticJsonDocument<128> res;
+    res["tipo"] = ok ? "orientar_ok" : "orientar_error";
+    String output;
+    serializeJson(res, output);
+    mqttClient.publish(topicoEstado.c_str(), output.c_str());
   }
 
   // CONGELAR COLOR/EXPOSICION PARA EL ESCANEO DE 6 CARAS
@@ -890,13 +930,7 @@ void callbackMQTT(char* topic, byte* payload, unsigned int length) {
 
   // FINALIZAR Y ENVIAR RESUMEN
   else if (accion == "celebrar_resolucion") {
-    // =====================================================================
-    // [CAMBIO 6] RECENTRADO FINAL ANTES DE CELEBRAR / TERMINAR PROCESO
-    // Como Lazy Centering puede dejar la base en 0° o 260° tras el último
-    // movimiento, la recentramos libremente al finalizar toda la secuencia.
-    // =====================================================================
     normalizarInferiorLibre();
-    // =====================================================================
     const int minimo = min(INF_DERECHA, INF_IZQUIERDA);
     const int maximo = max(INF_DERECHA, INF_IZQUIERDA);
     const int margen = min(INF_CENTRO - minimo, maximo - INF_CENTRO);
@@ -925,11 +959,7 @@ void callbackMQTT(char* topic, byte* payload, unsigned int length) {
     mqttClient.publish(topicoEstado.c_str(), output.c_str());
   }
   else if (accion == "fin_proceso") {
-    // =====================================================================
-    // [CAMBIO 6] RECENTRADO FINAL AL TERMINAR MEZCLA O RESOLUCIÓN
-    // =====================================================================
     normalizarInferiorLibre();
-    // =====================================================================
     Pantalla::mostrar("Proceso", "terminado", true);
     float tTotal = (millis() - tiempoInicioProceso) / 1000.0;
     StaticJsonDocument<256> res;

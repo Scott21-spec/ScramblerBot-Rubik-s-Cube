@@ -54,12 +54,11 @@
                     <!-- Contenedor de Cubo 3D -->
                     <div class="cube-container" id="cube-viewer-resolver">
                         <div class="scene">
-                            <!-- El nuevo motor 3D de 27 piezas reemplaza las caras planas -->
                             <div class="cube-3d" id="cube-3d-resolver"></div>
                         </div>
                         <button class="unfold-btn" onclick="toggleUnfold()">↕️</button>
                     </div>
-                    
+
                     <!-- Caja de Movimientos a Realizar -->
                     <div class="controls-panel">
                         <div class="info-box">
@@ -96,7 +95,7 @@
                         </div>
                         <button class="unfold-btn" onclick="toggleUnfold()">↕️</button>
                     </div>
-                    
+
                     <!-- Caja de Secuencia Leida -->
                     <div class="controls-panel">
                         <div class="info-box">
@@ -120,7 +119,7 @@
 
                 <!-- Modo: AJUSTES -->
                 <div id="view-ajustes" class="view">
-                    
+
                     <!-- Columna Izquierda (Cubo 3D + Menú Desplegable abajo) -->
                     <div class="ajustes-left-panel">
 
@@ -281,12 +280,79 @@
                     <p id="terminal-output">Bienvenido!! Conectando con ScramblerBot...</p>
                 </div>
             </footer>
-            
-            <!-- Ventana del Cubo 2D Desplegado -->
-            <div id="unfold-modal" class="modal hidden">
-                <div class="modal-content">
-                    <button class="close-btn" onclick="toggleUnfold()">✖</button>
-                    <div class="unfolded-cube">
+
+        </div>
+    </main>
+
+    <!-- Ventana Modal: Cubo 2D Desplegado -->
+    <div id="unfold-modal" class="modal hidden">
+        <div class="modal-content">
+            <button class="close-btn" onclick="toggleUnfold()" title="Cerrar">✖</button>
+            <div class="unfolded-cube">
+                <div class="face-2d face-up" data-face="U">
+                    <div class="sticker" data-idx="0"></div><div class="sticker" data-idx="1"></div><div class="sticker" data-idx="2"></div>
+                    <div class="sticker" data-idx="3"></div><div class="sticker" data-idx="4"></div><div class="sticker" data-idx="5"></div>
+                    <div class="sticker" data-idx="6"></div><div class="sticker" data-idx="7"></div><div class="sticker" data-idx="8"></div>
+                </div>
+                <div class="face-2d face-left" data-face="L">
+                    <div class="sticker" data-idx="0"></div><div class="sticker" data-idx="1"></div><div class="sticker" data-idx="2"></div>
+                    <div class="sticker" data-idx="3"></div><div class="sticker" data-idx="4"></div><div class="sticker" data-idx="5"></div>
+                    <div class="sticker" data-idx="6"></div><div class="sticker" data-idx="7"></div><div class="sticker" data-idx="8"></div>
+                </div>
+                <div class="face-2d face-front" data-face="F">
+                    <div class="sticker" data-idx="0"></div><div class="sticker" data-idx="1"></div><div class="sticker" data-idx="2"></div>
+                    <div class="sticker" data-idx="3"></div><div class="sticker" data-idx="4"></div><div class="sticker" data-idx="5"></div>
+                    <div class="sticker" data-idx="6"></div><div class="sticker" data-idx="7"></div><div class="sticker" data-idx="8"></div>
+                </div>
+                <div class="face-2d face-right" data-face="R">
+                    <div class="sticker" data-idx="0"></div><div class="sticker" data-idx="1"></div><div class="sticker" data-idx="2"></div>
+                    <div class="sticker" data-idx="3"></div><div class="sticker" data-idx="4"></div><div class="sticker" data-idx="5"></div>
+                    <div class="sticker" data-idx="6"></div><div class="sticker" data-idx="7"></div><div class="sticker" data-idx="8"></div>
+                </div>
+                <div class="face-2d face-back" data-face="B">
+                    <div class="sticker" data-idx="0"></div><div class="sticker" data-idx="1"></div><div class="sticker" data-idx="2"></div>
+                    <div class="sticker" data-idx="3"></div><div class="sticker" data-idx="4"></div><div class="sticker" data-idx="5"></div>
+                    <div class="sticker" data-idx="6"></div><div class="sticker" data-idx="7"></div><div class="sticker" data-idx="8"></div>
+                </div>
+                <div class="face-2d face-down" data-face="D">
+                    <div class="sticker" data-idx="0"></div><div class="sticker" data-idx="1"></div><div class="sticker" data-idx="2"></div>
+                    <div class="sticker" data-idx="3"></div><div class="sticker" data-idx="4"></div><div class="sticker" data-idx="5"></div>
+                    <div class="sticker" data-idx="6"></div><div class="sticker" data-idx="7"></div><div class="sticker" data-idx="8"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ventana Modal: Historial (Resolver / Mezclar) -->
+    <div id="historial-modal" class="modal hidden">
+        <div class="modal-content historial-modal-content">
+            <button class="close-btn" onclick="cerrarHistorialModal()" title="Cerrar">✖</button>
+            <div class="modal-header">
+                <h2 id="historial-modal-title">HISTORIAL - RESOLVER</h2>
+                <span id="historial-modal-count" class="modal-subtitle">0 registros</span>
+            </div>
+            <div class="historial-table-wrapper">
+                <table class="historial-table">
+                    <thead id="historial-table-head"></thead>
+                    <tbody id="historial-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ventana Modal: Resumen (Resolver / Mezclar) -->
+    <div id="resumen-modal" class="modal hidden">
+        <div class="modal-content resumen-modal-content">
+            <button class="close-btn" onclick="cerrarResumenModal()" title="Cerrar">✖</button>
+            <div class="modal-header">
+                <h2 id="resumen-modal-title">RESUMEN - RESOLVER</h2>
+                <span id="resumen-modal-fecha" class="modal-subtitle"></span>
+            </div>
+            <div class="resumen-body">
+                <!-- Izquierda: Cubo 2D Desplegado -->
+                <div class="resumen-cube-section">
+                    <span id="resumen-cube-label" class="resumen-cube-label">ESTADO INICIAL ESCANEADO</span>
+                    <div class="unfolded-cube-resumen" id="resumen-unfolded-cube">
                         <div class="face-2d face-up" data-face="U">
                             <div class="sticker" data-idx="0"></div><div class="sticker" data-idx="1"></div><div class="sticker" data-idx="2"></div>
                             <div class="sticker" data-idx="3"></div><div class="sticker" data-idx="4"></div><div class="sticker" data-idx="5"></div>
@@ -319,10 +385,30 @@
                         </div>
                     </div>
                 </div>
-            </div>
 
+                <!-- Derecha: 4 Tarjetas de Métricas (2 arriba, 2 abajo) -->
+                <div class="resumen-stats-grid">
+                    <div class="resumen-stat-card">
+                        <span class="stat-label">TIEMPO DE ESCANEO</span>
+                        <span class="stat-value" id="resumen-t-escaneo">-</span>
+                    </div>
+                    <div class="resumen-stat-card">
+                        <span class="stat-label">TIEMPO DE EJECUCIÓN</span>
+                        <span class="stat-value" id="resumen-t-ejecucion">-</span>
+                    </div>
+                    <div class="resumen-stat-card stat-highlight">
+                        <span class="stat-label">TIEMPO TOTAL</span>
+                        <span class="stat-value" id="resumen-t-total">-</span>
+                    </div>
+                    <div class="resumen-stat-card">
+                        <span class="stat-label">CANTIDAD DE MOVIMIENTOS</span>
+                        <span class="stat-value" id="resumen-cant-movs">-</span>
+                    </div>
+                </div>
+            </div>
         </div>
-    </main>
+    </div>
+
     <script src="app.js"></script>
 </body>
 </html>

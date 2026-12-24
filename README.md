@@ -23,19 +23,8 @@ El reconocimiento de colores utiliza un enfoque de **aprendizaje supervisado** b
 * **Entrenamiento supervisado:** Se etiquetó por color la cuadrícula 3×3 de cada cara, variando el brillo y la orientación, y dando mayor peso a los casos difíciles de distinguir entre **rojo** y **naranja**.
 * **Modelo conjunto (CNN + Transformer):** Una **CNN** analiza una imagen de **96×96** por cara y un **Transformer** combina la información de las seis caras para clasificar los **48 stickers** restantes. La pose inicial del cubo determina el color de los **6 centros**.
 * **Validación del estado:** Los 48 stickers clasificados junto con los 6 centros completan el estado de **54 posiciones**, que Python valida antes de habilitar la resolución.
-* **Resultado:** Tras el último entrenamiento, el modelo acertó **48 de 48 stickers** en un escaneo de prueba fuera del conjunto de entrenamiento.
 
 > Las capturas de las caras se encuentran dentro de la carpeta `software/python/capturas`.
-
----
-
-## Algoritmo de resolución (Kociemba)
-
-Para calcular la solución a partir de las 54 posiciones (`U R F D L B`), el sistema emplea el **algoritmo de dos fases de Kociemba**:
-
-1. **Fase 1 (Llegar a G1):** Prueba giros de las seis caras hasta orientar aristas y esquinas y llevar las cuatro aristas de la capa intermedia a esa capa.
-2. **Fase 2 (Resolver el cubo):** Desde G1, ordena el cubo utilizando únicamente giros de `U` y `D` y medias vueltas de `R`, `L`, `F` y `B`, uniendo los giros de ambas fases.
-3. **Búsqueda con poda:** Utiliza tablas precalculadas que indican el mínimo de giros necesarios para cada fase; si ese mínimo supera los giros restantes dentro del límite actual, descarta ese camino y evalúa otras llegadas a G1 para obtener una solución más corta.
 
 ---
 
@@ -67,6 +56,6 @@ Python mantiene un giro pendiente por vez y espera su confirmación antes de pub
 
 ---
 
-Proyecto de la materia **Proyecto 4** de la carrera **Mecatrónica** — Facultad de Ingeniería, Universidad Nacional de Asunción — San Lorenzo, Paraguay.
+Proyecto de la materia **Proyecto 3 y 4** de la carrera **Mecatrónica** — Facultad de Ingeniería, Universidad Nacional de Asunción — San Lorenzo, Paraguay.
 
 Para más info: https://creative-travesseiro-ce62f5.netlify.app/#1

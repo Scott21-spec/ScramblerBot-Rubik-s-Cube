@@ -10,9 +10,9 @@
 #include "Pantalla.h"
 
 //// CONFIGURACION DE RED Y MQTT
-const char* WIFI_SSID     = "FliaRuizMarti";               // Nombre del Wi-Fi
-const char* WIFI_PASSWORD = "jvrmeRM5";          // Contraseña del Wi-Fi
-const char* MQTT_BROKER   = "192.168.1.8";       // Dirección IP actual de la PC
+const char* WIFI_SSID     = "FIUNA";               // Nombre del Wi-Fi
+const char* WIFI_PASSWORD = "fiuna#2024";          // Contraseña del Wi-Fi
+const char* MQTT_BROKER   = "172.16.240.137";       // Dirección IP actual de la PC
 const int   MQTT_PORT     = 1883;
 
 const char* BOT_ID        = "bot1";
